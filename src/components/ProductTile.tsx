@@ -1,21 +1,27 @@
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { colors, font } from "@/constants/brand";
 import { formatMoney } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
-export function ProductTile({ product }: { product: Product }) {
+export function ProductTile({ product, fill = false }: { product: Product; fill?: boolean }) {
   return (
     <Link href={{ pathname: "/product/[id]", params: { id: product.id } }} asChild>
-      <Pressable style={styles.card}>
+      <Pressable style={StyleSheet.flatten([styles.card, fill && styles.cardFill])}>
         <View style={styles.imageWrap}>
           {product.image ? (
             <Image source={{ uri: product.image }} style={styles.image} contentFit="cover" />
           ) : null}
         </View>
         <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
-        <Text style={styles.seller} numberOfLines={1}>{product.sellerName}</Text>
+        {product.sellerName ? (
+          <View style={styles.sellerRow}>
+            <Text style={styles.seller} numberOfLines={1}>{product.sellerName}</Text>
+            {product.sellerVerified ? <VerifiedBadge size={14} /> : null}
+          </View>
+        ) : null}
         <Text style={styles.price}>{formatMoney(product.price, product.currency)}</Text>
         {product.compareAtPrice && product.compareAtPrice > product.price ? (
           <Text style={styles.old}>{formatMoney(product.compareAtPrice, product.currency)}</Text>
@@ -35,6 +41,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#f4e6dc",
   },
+  cardFill: { width: "100%", marginBottom: 0 },
   imageWrap: {
     height: 140,
     borderRadius: 14,
@@ -49,8 +56,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     minHeight: 36,
   },
+  sellerRow: { marginTop: 2, flexDirection: "row", alignItems: "center", gap: 4 },
   seller: {
-    marginTop: 2,
+    flexShrink: 1,
     fontFamily: font.regular,
     fontSize: 12,
     color: colors.muted,

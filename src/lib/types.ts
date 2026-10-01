@@ -19,7 +19,24 @@ export type Product = {
   ratingAverage: number;
   ratingCount: number;
   description?: string;
+  discountPercent?: number;
+  specifications?: { label: string; value: string }[];
   images?: string[];
+};
+
+export type DeliveryArea = {
+  id: string;
+  name: string;
+  amountUGX: number;
+};
+
+export type ProductReview = {
+  id: string;
+  stars: number;
+  comment: string;
+  reviewerName: string;
+  verifiedPurchase?: boolean;
+  createdAt: string | null;
 };
 
 export type PageResult<T> = {

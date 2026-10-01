@@ -1,29 +1,101 @@
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { AppHeader } from "@/components/AppHeader";
+import { ProductTile } from "@/components/ProductTile";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { colors, font } from "@/constants/brand";
+import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
-import type { Product } from "@/lib/types";
+import type { DeliveryArea, PageResult, Product, ProductReview } from "@/lib/types";
+
+function Stars({ value, onPick }: { value: number; onPick?: (star: number) => void }) {
+  return (
+    <View style={styles.stars}>
+      {[1, 2, 3, 4, 5].map((star) => {
+        const mark = <Text style={[styles.star, star <= value ? styles.starOn : styles.starOff]}>★</Text>;
+        if (!onPick) return <View key={star}>{mark}</View>;
+        return <Pressable key={star} onPress={() => onPick(star)} accessibilityLabel={`${star} stars`}>{mark}</Pressable>;
+      })}
+    </View>
+  );
+}
+
+function whatsappHref(number: string, productName: string) {
+  let digits = number.replace(/\D/g, "");
+  if (digits.startsWith("0")) digits = `256${digits.slice(1)}`;
+  else if (digits.length === 9) digits = `256${digits}`;
+  const text = encodeURIComponent(`Hello, I am interested in ${productName} on Lensh.`);
+  return `https://wa.me/${digits}?text=${text}`;
+}
+
+function when(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day}-${month}-${date.getFullYear()}`;
+}
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { token } = useAuth();
   const { addItem, startBuyNow } = useCart();
   const [product, setProduct] = useState<Product | null>(null);
   const [size, setSize] = useState("");
+  const [quantity, setQuantity] = useState("1");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [areas, setAreas] = useState<DeliveryArea[]>([]);
+  const [areaId, setAreaId] = useState("");
+  const [areaOpen, setAreaOpen] = useState(false);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [myStars, setMyStars] = useState(0);
+  const [comment, setComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSaved, setReviewSaved] = useState(false);
+  const [savingReview, setSavingReview] = useState(false);
+  const [related, setRelated] = useState<Product[]>([]);
 
   useEffect(() => {
     if (!id) return;
     api<{ data: Product }>(`/products/${id}`)
       .then((result) => setProduct(result.data))
       .catch((err) => setError(err instanceof Error ? err.message : "Could not open this product"));
+    api<{ data: DeliveryArea[] }>("/delivery-areas")
+      .then((result) => setAreas(result.data || []))
+      .catch(() => setAreas([]));
+    api<{ data: ProductReview[] }>(`/product-ratings?productId=${encodeURIComponent(id)}`)
+      .then((result) => setReviews(result.data || []))
+      .catch(() => setReviews([]));
   }, [id]);
+
+  useEffect(() => {
+    if (!product?.category || !id) return;
+    api<PageResult<Product>>(`/products?category=${encodeURIComponent(product.category)}&pageSize=12`)
+      .then((result) => setRelated((result.data || []).filter((item) => item.id !== id).slice(0, 6)))
+      .catch(() => setRelated([]));
+  }, [product?.category, id]);
+
+  useEffect(() => {
+    if (!token || !id) return;
+    api<{ data: { stars: number; comment: string } }>(`/product-ratings/mine?productId=${encodeURIComponent(id)}`, { token })
+      .then((result) => {
+        setMyStars(result.data.stars || 0);
+        setComment(result.data.comment || "");
+      })
+      .catch(() => undefined);
+  }, [id, token]);
+
+  function qty() {
+    const parsed = Math.max(1, Math.round(Number(quantity) || 1));
+    return product ? Math.min(parsed, Math.max(product.stock, 1)) : parsed;
+  }
 
   function chosenSize() {
     if (product?.sizes?.length && !size) {
@@ -48,6 +120,37 @@ export default function ProductScreen() {
     };
   }
 
+  async function saveReview() {
+    if (!token) {
+      router.push("/login");
+      return;
+    }
+    if (myStars < 1) {
+      setReviewError("Choose a star rating.");
+      return;
+    }
+    setSavingReview(true);
+    setReviewError("");
+    setReviewSaved(false);
+    try {
+      await api("/product-ratings", { method: "POST", token, body: { productId: id, stars: myStars, comment } });
+      setReviewSaved(true);
+      const latest = await api<{ data: ProductReview[] }>(`/product-ratings?productId=${encodeURIComponent(String(id))}`);
+      setReviews(latest.data || []);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "Could not save the review");
+    } finally {
+      setSavingReview(false);
+    }
+  }
+
+  const discount = product?.compareAtPrice && product.compareAtPrice > product.price
+    ? Math.round((1 - product.price / product.compareAtPrice) * 100)
+    : product?.discountPercent || 0;
+  const selectedArea = areas.find((area) => area.id === areaId);
+  const reviewCount = reviews.length;
+  const average = reviewCount ? Math.round((reviews.reduce((sum, review) => sum + review.stars, 0) / reviewCount) * 10) / 10 : 0;
+
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
@@ -56,18 +159,20 @@ export default function ProductScreen() {
       {error && !product ? <Text style={styles.error}>{error}</Text> : null}
       {product ? (
         <ScrollView contentContainerStyle={styles.content}>
-          <Pressable onPress={() => router.back()}><Text style={styles.back}>Back</Text></Pressable>
+          <Pressable onPress={() => router.back()}><Text style={styles.back}>Back to marketplace</Text></Pressable>
           <View style={styles.hero}>
             {product.image ? <Image source={{ uri: product.images?.[0] || product.image }} style={styles.image} contentFit="cover" /> : null}
           </View>
           <Text style={styles.name}>{product.name}</Text>
-          <Text style={styles.price}>{formatMoney(product.price, product.currency)}</Text>
-          {product.compareAtPrice && product.compareAtPrice > product.price ? (
-            <Text style={styles.old}>{formatMoney(product.compareAtPrice, product.currency)}</Text>
-          ) : null}
-          <Text style={styles.meta}>{product.sellerName}{product.sellerVerified ? " · Verified" : ""}{product.sellerLocation ? ` · ${product.sellerLocation}` : ""}</Text>
-          {product.category ? <Text style={styles.meta}>{product.category}{product.condition ? ` · ${product.condition}` : ""}</Text> : null}
-          {product.description ? <Text style={styles.body}>{product.description}</Text> : null}
+          <Text style={styles.ratingLine}>{product.ratingCount > 0 ? `${(product.ratingAverage || average).toFixed(1)} · ${product.ratingCount} rating${product.ratingCount === 1 ? "" : "s"}` : "No ratings yet"}</Text>
+          <Stars value={Math.round(product.ratingCount > 0 ? product.ratingAverage || average : 0)} />
+          {product.brand ? <Text style={styles.meta}>Brand: <Text style={styles.brand}>{product.brand}</Text></Text> : null}
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>{formatMoney(product.price, product.currency)}</Text>
+            {product.compareAtPrice && product.compareAtPrice > product.price ? <Text style={styles.old}>{formatMoney(product.compareAtPrice, product.currency)}</Text> : null}
+            {discount > 0 ? <Text style={styles.discount}>-{discount}%</Text> : null}
+          </View>
+          <Text style={styles.meta}>{product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}{product.condition ? ` · ${product.condition}` : ""}</Text>
           {product.sizes?.length ? (
             <View style={styles.sizes}>
               {product.sizes.map((option) => (
@@ -77,6 +182,10 @@ export default function ProductScreen() {
               ))}
             </View>
           ) : null}
+          <View style={styles.qtyRow}>
+            <Text style={styles.qtyLabel}>Qty</Text>
+            <TextInput value={quantity} onChangeText={setQuantity} keyboardType="number-pad" style={styles.qty} />
+          </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
           <Pressable
@@ -85,11 +194,11 @@ export default function ProductScreen() {
               const selected = chosenSize();
               const item = selected === null ? null : toCartItem(selected);
               if (!item) return;
-              startBuyNow(item);
+              startBuyNow(item, qty());
               router.push("/checkout?buy=now");
             }}
           >
-            <Text style={styles.primaryLabel}>Buy now · {formatMoney(product.price, product.currency)}</Text>
+            <Text style={styles.primaryLabel}>{product.stock < 1 ? "Out of stock" : "Buy now"}</Text>
           </Pressable>
           <Pressable
             style={styles.secondary}
@@ -97,12 +206,111 @@ export default function ProductScreen() {
               const selected = chosenSize();
               const item = selected === null ? null : toCartItem(selected);
               if (!item) return;
-              addItem(item);
+              addItem(item, qty());
               setNotice("Added to your cart");
             }}
           >
             <Text style={styles.secondaryLabel}>Add to cart</Text>
           </Pressable>
+
+          <View style={styles.card}>
+            <Text style={styles.kicker}>Delivery & returns</Text>
+            <Text style={styles.cardTitle}>Door delivery</Text>
+            <Text style={styles.cardCopy}>You pay the seller when the order arrives at the address you enter at checkout.</Text>
+            {product.sellerLocation ? <Text style={styles.cardCopy}>Ships from {product.sellerLocation}</Text> : null}
+            <Text style={styles.cardTitle}>Estimate transport from Kampala</Text>
+            <Pressable style={styles.areaButton} onPress={() => setAreaOpen((open) => !open)}>
+              <Text style={selectedArea ? styles.areaValue : styles.areaPlaceholder}>{selectedArea?.name || "Choose your area"}</Text>
+              <Text style={styles.areaPlaceholder}>{areaOpen ? "−" : "⌄"}</Text>
+            </Pressable>
+            {areaOpen ? (
+              <View style={styles.areaList}>
+                {areas.map((area) => (
+                  <Pressable key={area.id} onPress={() => { setAreaId(area.id); setAreaOpen(false); }} style={styles.areaItem}>
+                    <Text style={styles.areaValue}>{area.name}</Text>
+                  </Pressable>
+                ))}
+                {areas.length === 0 ? <Text style={styles.cardCopy}>No areas yet.</Text> : null}
+              </View>
+            ) : null}
+            {selectedArea ? (
+              <Text style={styles.cardCopy}>Estimated transport <Text style={styles.brand}>{formatMoney(selectedArea.amountUGX)}</Text></Text>
+            ) : (
+              <Text style={styles.hint}>{areas.length ? "Pick an area to see the estimated transport cost." : "Transport estimates appear here once areas are added."}</Text>
+            )}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.kicker}>Seller information</Text>
+            <Pressable
+              disabled={!product.sellerSlug}
+              onPress={() => product.sellerSlug && router.push({ pathname: "/shop/[slug]", params: { slug: product.sellerSlug } })}
+            >
+              <View style={styles.sellerRow}>
+                <Text style={styles.sellerName}>{product.sellerName || "Lensh seller"}</Text>
+                {product.sellerVerified ? <VerifiedBadge size={18} /> : null}
+              </View>
+            </Pressable>
+            {product.sellerLocation ? <Text style={styles.cardCopy}>{product.sellerLocation}</Text> : null}
+            {product.lenshWhatsapp ? (
+              <Pressable style={styles.whatsapp} onPress={() => Linking.openURL(whatsappHref(product.lenshWhatsapp || "", product.name))}>
+                <Text style={styles.whatsappLabel}>WhatsApp Lensh</Text>
+              </Pressable>
+            ) : null}
+            {product.category ? <Text style={styles.cardCopy}>{product.category}</Text> : null}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Product details</Text>
+            <Text style={styles.cardCopy}>{product.description || "No description yet."}</Text>
+            {product.specifications?.length ? (
+              <View style={{ marginTop: 10 }}>
+                <Text style={styles.cardTitle}>Product characteristics</Text>
+                {product.specifications.map((spec) => (
+                  <Text key={`${spec.label}-${spec.value}`} style={styles.cardCopy}>• {spec.label}: {spec.value}</Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Customer feedback</Text>
+            <Text style={styles.kicker}>Verified ratings ({reviewCount})</Text>
+            <View style={styles.score}>
+              <Text style={styles.scoreValue}>{reviewCount ? average.toFixed(1) : "0.0"}/5</Text>
+              <Stars value={Math.round(average)} />
+              <Text style={styles.hint}>{reviewCount} verified rating{reviewCount === 1 ? "" : "s"}</Text>
+            </View>
+            {reviews.slice(0, 3).map((review) => (
+              <View key={review.id} style={styles.review}>
+                <Stars value={review.stars} />
+                {review.comment ? <Text style={styles.cardCopy}>{review.comment}</Text> : null}
+                <Text style={styles.hint}>{when(review.createdAt)}{review.reviewerName ? ` by ${review.reviewerName}` : ""}{review.verifiedPurchase ? " · Verified purchase" : ""}</Text>
+              </View>
+            ))}
+            {reviewCount === 0 ? <Text style={styles.hint}>No reviews yet.</Text> : null}
+            <Text style={styles.cardTitle}>Write a review</Text>
+            <Stars value={myStars} onPick={setMyStars} />
+            <TextInput value={comment} onChangeText={setComment} placeholder="Share what you think of this product" placeholderTextColor="#a1a1aa" multiline style={styles.reviewInput} />
+            {reviewError ? <Text style={styles.error}>{reviewError}</Text> : null}
+            {reviewSaved ? <Text style={styles.notice}>Review saved.</Text> : null}
+            <Pressable style={styles.reviewButton} disabled={savingReview} onPress={saveReview}>
+              <Text style={styles.primaryLabel}>{savingReview ? "Saving…" : "Submit review"}</Text>
+            </Pressable>
+          </View>
+
+          {related.length ? (
+            <View>
+              <Text style={styles.relatedTitle}>More in {product.category}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.relatedRow}>
+                {related.map((item) => (
+                  <View key={item.id} style={styles.relatedItem}>
+                    <ProductTile product={item} fill />
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
         </ScrollView>
       ) : null}
     </View>
@@ -111,24 +319,56 @@ export default function ProductScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
-  content: { padding: 16, paddingBottom: 32 },
+  content: { padding: 16, paddingBottom: 40 },
   back: { fontFamily: font.bold, color: colors.orange, marginBottom: 10 },
-  hero: { height: 280, borderRadius: 24, backgroundColor: colors.white, overflow: "hidden", borderWidth: 1, borderColor: "#f4e6dc" },
+  hero: { height: 320, borderRadius: 18, backgroundColor: colors.white, overflow: "hidden", borderWidth: 1, borderColor: "#f4e6dc" },
   image: { width: "100%", height: "100%" },
   name: { marginTop: 16, fontFamily: font.bold, fontSize: 24, color: colors.ink },
-  price: { marginTop: 6, fontFamily: font.bold, fontSize: 20, color: colors.orange },
-  old: { fontFamily: font.regular, color: colors.muted, textDecorationLine: "line-through" },
+  ratingLine: { marginTop: 8, fontFamily: font.regular, color: colors.muted },
+  stars: { flexDirection: "row", gap: 2, marginTop: 2 },
+  star: { fontSize: 18 },
+  starOn: { color: "#f59e0b" },
+  starOff: { color: "#e4e4e7" },
+  brand: { color: colors.orange, fontFamily: font.bold },
+  priceRow: { marginTop: 8, flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  price: { fontFamily: font.bold, fontSize: 22, color: colors.orange },
+  old: { fontFamily: font.regular, color: "#a1a1aa", textDecorationLine: "line-through", marginBottom: 2 },
+  discount: { fontFamily: font.bold, color: colors.orange, marginBottom: 2 },
   meta: { marginTop: 6, fontFamily: font.regular, color: colors.muted },
-  body: { marginTop: 14, fontFamily: font.regular, fontSize: 15, lineHeight: 22, color: colors.ink },
   sizes: { marginTop: 16, flexDirection: "row", flexWrap: "wrap", gap: 8 },
   size: { borderRadius: 999, borderWidth: 1, borderColor: "#e4e4e7", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.white },
-  sizeOn: { borderColor: colors.orange, backgroundColor: colors.cream },
+  sizeOn: { borderColor: colors.orange, backgroundColor: colors.orange },
   sizeLabel: { fontFamily: font.medium, color: colors.ink },
-  sizeLabelOn: { color: colors.orange },
+  sizeLabelOn: { color: colors.white },
+  qtyRow: { marginTop: 14, flexDirection: "row", alignItems: "center", gap: 12 },
+  qtyLabel: { fontFamily: font.bold, color: colors.ink },
+  qty: { width: 72, height: 44, borderRadius: 10, borderWidth: 1, borderColor: "#e4e4e7", backgroundColor: colors.white, textAlign: "center", fontFamily: font.medium, fontSize: 16 },
   error: { marginTop: 12, color: colors.danger, fontFamily: font.medium },
   notice: { marginTop: 12, color: colors.orangeDeep, fontFamily: font.medium },
-  primary: { marginTop: 18, height: 52, borderRadius: 26, backgroundColor: colors.orange, alignItems: "center", justifyContent: "center" },
+  primary: { marginTop: 18, height: 52, borderRadius: 8, backgroundColor: colors.orange, alignItems: "center", justifyContent: "center" },
   primaryLabel: { color: colors.white, fontFamily: font.bold, fontSize: 16 },
-  secondary: { marginTop: 10, height: 52, borderRadius: 26, borderWidth: 1.5, borderColor: colors.orange, alignItems: "center", justifyContent: "center" },
+  secondary: { marginTop: 10, height: 52, borderRadius: 8, borderWidth: 1.5, borderColor: colors.orange, alignItems: "center", justifyContent: "center" },
   secondaryLabel: { color: colors.orange, fontFamily: font.bold, fontSize: 16 },
+  card: { marginTop: 16, borderRadius: 16, borderWidth: 1, borderColor: "#e4e4e7", backgroundColor: colors.white, padding: 14, gap: 6 },
+  kicker: { fontFamily: font.bold, fontSize: 12, letterSpacing: 0.6, color: colors.muted, textTransform: "uppercase" },
+  cardTitle: { marginTop: 6, fontFamily: font.bold, color: colors.ink, fontSize: 16 },
+  cardCopy: { fontFamily: font.regular, color: "#3f3f46", lineHeight: 20 },
+  hint: { fontFamily: font.regular, color: colors.muted, fontSize: 12, lineHeight: 18 },
+  areaButton: { height: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.orange, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  areaPlaceholder: { fontFamily: font.regular, color: colors.muted },
+  areaValue: { fontFamily: font.medium, color: colors.ink },
+  areaList: { borderWidth: 1, borderColor: "#e4e4e7", borderRadius: 10, overflow: "hidden" },
+  areaItem: { paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#f4f4f5" },
+  sellerRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  sellerName: { fontFamily: font.bold, color: colors.orange, fontSize: 16 },
+  whatsapp: { marginTop: 8, height: 44, borderRadius: 8, backgroundColor: "#25D366", alignItems: "center", justifyContent: "center" },
+  whatsappLabel: { color: colors.white, fontFamily: font.bold },
+  score: { borderRadius: 12, backgroundColor: "#f4f4f5", padding: 16, alignItems: "center", gap: 4 },
+  scoreValue: { fontFamily: font.bold, fontSize: 28, color: "#f59e0b" },
+  review: { paddingTop: 10, borderTopWidth: 1, borderTopColor: "#f4f4f5", gap: 4 },
+  reviewInput: { minHeight: 90, borderRadius: 12, borderWidth: 1, borderColor: "#e4e4e7", padding: 12, fontFamily: font.regular, fontSize: 15, textAlignVertical: "top" },
+  reviewButton: { height: 44, borderRadius: 22, backgroundColor: colors.orange, alignItems: "center", justifyContent: "center", alignSelf: "flex-start", paddingHorizontal: 18 },
+  relatedTitle: { marginTop: 22, marginBottom: 10, fontFamily: font.bold, fontSize: 20, color: colors.ink },
+  relatedRow: { gap: 10 },
+  relatedItem: { width: 170 },
 });

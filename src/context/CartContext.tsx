@@ -21,7 +21,7 @@ type CartState = {
   setQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
   clear: () => void;
-  startBuyNow: (item: Omit<CartItem, "quantity">) => void;
+  startBuyNow: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
   clearBuyNow: () => void;
 };
 
@@ -74,8 +74,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     clear() {
       setItems([]);
     },
-    startBuyNow(item) {
-      const next = { ...item, size: item.size || "", quantity: 1 };
+    startBuyNow(item, quantity = 1) {
+      const next = { ...item, size: item.size || "", quantity: Math.max(1, Math.min(quantity, item.stock || quantity)) };
       stagedBuyNow = next;
       setBuyNowItem(next);
     },

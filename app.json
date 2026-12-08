@@ -2,16 +2,20 @@
   "expo": {
     "name": "Lensh",
     "slug": "lensh-mobile",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/lensh-icon.png",
     "scheme": "lensh",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "com.lensh.marketplace"
+      "bundleIdentifier": "com.lensh.marketplace",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.lensh.marketplace",
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#F9AE07",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -34,11 +38,24 @@
         }
       ],
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Lensh needs photo access so sellers can add product images."
+        }
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "a26b95c9-cc98-4640-8c4f-072a596445e0"
+      }
     }
   }
 }

@@ -29,6 +29,7 @@ type AuthState = {
   login: (identifier: string, password: string) => Promise<void>;
   register: (payload: Record<string, string>) => Promise<void>;
   logout: () => void;
+  deleteAccount: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -80,6 +81,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     logout() {
       writeToken(null).catch(() => undefined);
+      setToken(null);
+      setUser(null);
+    },
+    async deleteAccount() {
+      await api("/account", { method: "DELETE", token });
+      await writeToken(null);
       setToken(null);
       setUser(null);
     },

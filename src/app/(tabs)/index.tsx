@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AppHeader } from "@/components/AppHeader";
+import { MoviesBanner } from "@/components/MoviesBanner";
 import { ProductTile } from "@/components/ProductTile";
 import { colors, font } from "@/constants/brand";
 import { api } from "@/lib/api";
@@ -70,6 +71,7 @@ export default function ShopScreen() {
             {hero.subtitle ? <Text style={styles.heroNote}>{hero.subtitle}</Text> : null}
           </View>
         ) : null}
+        {!search && !category ? <MoviesBanner /> : null}
         <View style={styles.toolbar}>
           <View style={styles.tiers}>
             {(["premium", "general"] as const).map((value) => (

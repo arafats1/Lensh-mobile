@@ -9,12 +9,9 @@ import { api } from "@/lib/api";
 import { BUILTIN_CATEGORIES, orderCategories } from "@/lib/categories";
 
 const SOCIALS = [
-  { name: "Facebook", icon: "logo-facebook" as const, href: "https://facebook.com" },
-  { name: "Instagram", icon: "logo-instagram" as const, href: "https://instagram.com" },
-  { name: "X", icon: "logo-twitter" as const, href: "https://x.com" },
-  { name: "TikTok", icon: "logo-tiktok" as const, href: "https://www.tiktok.com" },
-  { name: "YouTube", icon: "logo-youtube" as const, href: "https://youtube.com" },
-  { name: "WhatsApp", icon: "logo-whatsapp" as const, href: "https://wa.me/" },
+  { name: "X", icon: "logo-twitter" as const, href: "https://x.com/lenshgroupug" },
+  { name: "TikTok", icon: "logo-tiktok" as const, href: "https://www.tiktok.com/@lenshgroup" },
+  { name: "WhatsApp", icon: "logo-whatsapp" as const, href: "https://wa.me/256775565801" },
 ];
 
 export function AppHeader() {
@@ -37,6 +34,11 @@ export function AppHeader() {
     setOpen(false);
     setQuery("");
     router.navigate({ pathname: "/", params: { category, q: "" } });
+  }
+
+  function go(path: "/guide" | "/terms/buyers" | "/terms/sellers" | "/privacy" | "/seller-register" | "/seller" | "/login" | "/register") {
+    setOpen(false);
+    router.push(path);
   }
 
   return (
@@ -74,12 +76,22 @@ export function AppHeader() {
         <View style={styles.drawerWrap}>
           <SafeAreaView style={styles.drawer}>
             <View style={styles.drawerHead}>
-              <Text style={styles.drawerTitle}>Categories</Text>
+              <Text style={styles.drawerTitle}>Menu</Text>
               <Pressable onPress={() => setOpen(false)} accessibilityLabel="Close">
                 <Ionicons name="close" size={22} color={colors.ink} />
               </Pressable>
             </View>
             <ScrollView>
+              <Text style={styles.section}>Lensh</Text>
+              <Pressable style={styles.drawerItem} onPress={() => go("/guide")}><Text style={styles.drawerLabel}>User guide</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/seller-register")}><Text style={styles.drawerLabel}>Sell on Lensh</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/seller")}><Text style={styles.drawerLabel}>Seller dashboard</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/terms/buyers")}><Text style={styles.drawerLabel}>Buyer terms</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/terms/sellers")}><Text style={styles.drawerLabel}>Seller terms</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/privacy")}><Text style={styles.drawerLabel}>Privacy policy</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/login")}><Text style={styles.drawerLabel}>Log in</Text></Pressable>
+              <Pressable style={styles.drawerItem} onPress={() => go("/register")}><Text style={styles.drawerLabel}>Create account</Text></Pressable>
+              <Text style={styles.section}>Categories</Text>
               <Pressable style={styles.drawerItem} onPress={() => chooseCategory("")}>
                 <Text style={styles.drawerLabel}>All products</Text>
               </Pressable>
@@ -124,6 +136,7 @@ const styles = StyleSheet.create({
   drawer: { width: "78%", maxWidth: 320, backgroundColor: colors.white, paddingHorizontal: 8 },
   drawerHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12, paddingVertical: 12 },
   drawerTitle: { fontFamily: font.bold, fontSize: 16, color: colors.orangeDeep, textTransform: "uppercase", letterSpacing: 0.6 },
+  section: { marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, fontFamily: font.bold, fontSize: 12, color: colors.muted, textTransform: "uppercase", letterSpacing: 0.6 },
   drawerItem: { paddingHorizontal: 12, paddingVertical: 14, borderTopWidth: 1, borderTopColor: "#f4f4f5" },
   drawerLabel: { fontFamily: font.medium, fontSize: 16, color: colors.ink },
 });

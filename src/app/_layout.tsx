@@ -5,6 +5,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 import { colors } from "@/constants/brand";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
@@ -43,25 +44,39 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <CartProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.paper },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="product/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="checkout" options={{ headerShown: false }} />
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="register" options={{ headerShown: false }} />
-          <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
-        </Stack>
+        <View style={styles.root}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.paper },
+            }}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="product/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="checkout" options={{ headerShown: false }} />
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="register" options={{ headerShown: false }} />
+            <Stack.Screen name="seller-register" options={{ headerShown: false }} />
+            <Stack.Screen name="seller/index" options={{ headerShown: false }} />
+            <Stack.Screen name="seller/listings" options={{ headerShown: false }} />
+            <Stack.Screen name="seller/orders" options={{ headerShown: false }} />
+            <Stack.Screen name="seller/product/new" options={{ headerShown: false }} />
+            <Stack.Screen name="seller/product/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="guide" options={{ headerShown: false }} />
+            <Stack.Screen name="terms/buyers" options={{ headerShown: false }} />
+            <Stack.Screen name="terms/sellers" options={{ headerShown: false }} />
+            <Stack.Screen name="privacy" options={{ headerShown: false }} />
+            <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
+          </Stack>
+          <WhatsAppFloat />
+        </View>
       </CartProvider>
     </AuthProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   splash: {
     flex: 1,
     backgroundColor: "#F9AE07",

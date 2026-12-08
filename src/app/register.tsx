@@ -1,6 +1,6 @@
 import { Link, router } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { AppHeader } from "@/components/AppHeader";
 import { PasswordField } from "@/components/PasswordField";
@@ -14,10 +14,15 @@ export default function RegisterScreen() {
   const [phone, setPhone] = useState("");
   const [location, setLocation] = useState("");
   const [password, setPassword] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   async function onSubmit() {
+    if (!accepted) {
+      setError("Agree to the buyer terms and privacy policy.");
+      return;
+    }
     setPending(true);
     setError("");
     try {
@@ -52,10 +57,18 @@ export default function RegisterScreen() {
         <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="Phone" placeholderTextColor="#a1a1aa" style={styles.input} />
         <TextInput value={location} onChangeText={setLocation} placeholder="Area of residence" placeholderTextColor="#a1a1aa" style={styles.input} />
         <PasswordField value={password} onChangeText={setPassword} placeholder="Password" />
+        <Pressable style={styles.accept} onPress={() => setAccepted((value) => !value)}>
+          <View style={[styles.box, accepted && styles.boxOn]} />
+          <Text style={styles.acceptCopy}>
+            I agree to the <Text style={styles.linkInline} onPress={() => router.push("/terms/buyers")}>buyer terms</Text> and the <Text style={styles.linkInline} onPress={() => router.push("/privacy")}>privacy policy</Text>.
+          </Text>
+        </Pressable>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable disabled={pending} style={styles.button} onPress={onSubmit}>
           <Text style={styles.buttonLabel}>{pending ? "Creating account…" : "Create account"}</Text>
         </Pressable>
+        <Link href="/guide?for=buyer" style={styles.link}>Read the customer user guide</Link>
+        <Link href="/seller-register" style={styles.link}>Sell on Lensh</Link>
         <Link href="/login" style={styles.link}>I already have an account</Link>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -69,6 +82,11 @@ const styles = StyleSheet.create({
   title: { fontFamily: font.bold, fontSize: 30, color: colors.ink },
   copy: { fontFamily: font.regular, color: colors.muted, lineHeight: 22, marginBottom: 6 },
   input: { height: 50, borderRadius: 14, borderWidth: 1, borderColor: "#e4e4e7", backgroundColor: colors.white, paddingHorizontal: 14, fontFamily: font.regular, fontSize: 16, color: colors.ink },
+  accept: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  box: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: "#d4d4d8", marginTop: 2, backgroundColor: colors.white },
+  boxOn: { backgroundColor: colors.orange, borderColor: colors.orange },
+  acceptCopy: { flex: 1, fontFamily: font.regular, color: colors.muted, lineHeight: 20 },
+  linkInline: { color: colors.orange, fontFamily: font.bold },
   error: { color: colors.danger, fontFamily: font.medium },
   button: { height: 52, borderRadius: 26, backgroundColor: colors.orange, alignItems: "center", justifyContent: "center", marginTop: 4 },
   buttonLabel: { color: colors.white, fontFamily: font.bold, fontSize: 16 },

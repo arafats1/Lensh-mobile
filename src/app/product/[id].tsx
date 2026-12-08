@@ -87,7 +87,6 @@ export default function ProductScreen() {
     api<{ data: { stars: number; comment: string } }>(`/product-ratings/mine?productId=${encodeURIComponent(id)}`, { token })
       .then((result) => {
         setMyStars(result.data.stars || 0);
-        setComment(result.data.comment || "");
       })
       .catch(() => undefined);
   }, [id, token]);
@@ -133,8 +132,14 @@ export default function ProductScreen() {
     setReviewError("");
     setReviewSaved(false);
     try {
-      await api("/product-ratings", { method: "POST", token, body: { productId: id, stars: myStars, comment } });
+      const written = comment.trim();
+      await api("/product-ratings", {
+        method: "POST",
+        token,
+        body: written ? { productId: id, stars: myStars, comment: written } : { productId: id, stars: myStars },
+      });
       setReviewSaved(true);
+      setComment("");
       const latest = await api<{ data: ProductReview[] }>(`/product-ratings?productId=${encodeURIComponent(String(id))}`);
       setReviews(latest.data || []);
     } catch (err) {

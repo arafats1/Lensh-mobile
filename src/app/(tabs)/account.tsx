@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { AppHeader } from "@/components/AppHeader";
 import { colors, font } from "@/constants/brand";
@@ -11,8 +11,36 @@ import { deliveryLabel, formatMoney, paymentLabel } from "@/lib/format";
 import type { Order } from "@/lib/types";
 
 export default function AccountScreen() {
-  const { user, token, ready, logout } = useAuth();
+  const { user, token, ready, logout, deleteAccount } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [deleting, setDeleting] = useState(false);
+
+  function confirmDelete() {
+    Alert.alert(
+      "Delete your account?",
+      user?.accountType === "seller"
+        ? "This deletes your Lensh account, your shop and all your listings. You cannot undo this."
+        : "This deletes your Lensh account, saved items and reviews. You cannot undo this.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete account",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteAccount();
+              Alert.alert("Account deleted", "Your Lensh account has been deleted.");
+            } catch (error) {
+              Alert.alert("Could not delete account", error instanceof Error ? error.message : "Try again in a few minutes.");
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
+  }
 
   useFocusEffect(useCallback(() => {
     if (!token) {
@@ -37,6 +65,11 @@ export default function AccountScreen() {
             <Text style={styles.lead}>Log in to see your orders and check out.</Text>
             <Pressable style={styles.button} onPress={() => router.push("/login")}><Text style={styles.buttonLabel}>Log in</Text></Pressable>
             <Pressable style={styles.outline} onPress={() => router.push("/register")}><Text style={styles.outlineLabel}>Create account</Text></Pressable>
+            <Pressable style={styles.outline} onPress={() => router.push("/seller-register")}><Text style={styles.outlineLabel}>Sell on Lensh</Text></Pressable>
+            <Pressable onPress={() => router.push("/guide")}><Text style={styles.logout}>User guide</Text></Pressable>
+            <Pressable onPress={() => router.push("/terms/buyers")}><Text style={styles.logout}>Buyer terms</Text></Pressable>
+            <Pressable onPress={() => router.push("/terms/sellers")}><Text style={styles.logout}>Seller terms</Text></Pressable>
+            <Pressable onPress={() => router.push("/privacy")}><Text style={styles.logout}>Privacy policy</Text></Pressable>
           </View>
         ) : null}
         {user ? (
@@ -44,8 +77,26 @@ export default function AccountScreen() {
             <View style={styles.card}>
               <Text style={styles.name}>{user.fullName || user.username}</Text>
               <Text style={styles.muted}>{user.email}</Text>
+              {user.accountType === "seller" ? (
+                <Pressable style={styles.button} onPress={() => router.push("/seller")}>
+                  <Text style={styles.buttonLabel}>Seller dashboard</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.outline} onPress={() => router.push("/seller-register")}>
+                  <Text style={styles.outlineLabel}>Open a seller shop</Text>
+                </Pressable>
+              )}
+              <Pressable onPress={() => router.push("/guide")}><Text style={styles.logout}>User guide</Text></Pressable>
+              <Pressable onPress={() => router.push("/terms/buyers")}><Text style={styles.logout}>Buyer terms</Text></Pressable>
+              <Pressable onPress={() => router.push("/terms/sellers")}><Text style={styles.logout}>Seller terms</Text></Pressable>
+              <Pressable onPress={() => router.push("/privacy")}><Text style={styles.logout}>Privacy policy</Text></Pressable>
               {user.isMarketplaceAdmin ? <Text style={styles.note}>Admin tools stay on the Lensh website.</Text> : null}
               <Pressable onPress={logout}><Text style={styles.logout}>Log out</Text></Pressable>
+              {user.isMarketplaceAdmin ? null : (
+                <Pressable onPress={confirmDelete} disabled={deleting} accessibilityRole="button">
+                  <Text style={styles.danger}>{deleting ? "Deleting account…" : "Delete account"}</Text>
+                </Pressable>
+              )}
             </View>
             <Text style={styles.section}>My orders</Text>
             {orders.map((order) => (
@@ -79,6 +130,7 @@ const styles = StyleSheet.create({
   muted: { fontFamily: font.regular, color: colors.muted, lineHeight: 20 },
   note: { fontFamily: font.medium, color: colors.orangeDeep },
   logout: { fontFamily: font.bold, color: colors.orange },
+  danger: { fontFamily: font.bold, color: "#c62828" },
   button: { height: 48, borderRadius: 24, backgroundColor: colors.orange, alignItems: "center", justifyContent: "center" },
   buttonLabel: { color: colors.white, fontFamily: font.bold },
   outline: { height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.orange, alignItems: "center", justifyContent: "center" },

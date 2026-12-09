@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -5,12 +6,14 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, Te
 import { StatusBar } from "expo-status-bar";
 import { AppHeader } from "@/components/AppHeader";
 import { ProductTile } from "@/components/ProductTile";
+import { ReportSheet } from "@/components/ReportSheet";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { colors, font } from "@/constants/brand";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
+import { confirmBlock, showActions, type ReportTarget } from "@/lib/moderation";
 import type { DeliveryArea, PageResult, Product, ProductReview } from "@/lib/types";
 
 function Stars({ value, onPick }: { value: number; onPick?: (star: number) => void }) {
@@ -61,6 +64,7 @@ export default function ProductScreen() {
   const [reviewSaved, setReviewSaved] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
   const [related, setRelated] = useState<Product[]>([]);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -70,17 +74,16 @@ export default function ProductScreen() {
     api<{ data: DeliveryArea[] }>("/delivery-areas")
       .then((result) => setAreas(result.data || []))
       .catch(() => setAreas([]));
-    api<{ data: ProductReview[] }>(`/product-ratings?productId=${encodeURIComponent(id)}`)
-      .then((result) => setReviews(result.data || []))
-      .catch(() => setReviews([]));
-  }, [id]);
+    loadReviews();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, token]);
 
   useEffect(() => {
     if (!product?.category || !id) return;
-    api<PageResult<Product>>(`/products?category=${encodeURIComponent(product.category)}&pageSize=12`)
+    api<PageResult<Product>>(`/products?category=${encodeURIComponent(product.category)}&pageSize=12`, { token })
       .then((result) => setRelated((result.data || []).filter((item) => item.id !== id).slice(0, 6)))
       .catch(() => setRelated([]));
-  }, [product?.category, id]);
+  }, [product?.category, id, token]);
 
   useEffect(() => {
     if (!token || !id) return;
@@ -90,6 +93,50 @@ export default function ProductScreen() {
       })
       .catch(() => undefined);
   }, [id, token]);
+
+  async function loadReviews() {
+    if (!id) return;
+    try {
+      const result = await api<{ data: ProductReview[] }>(`/product-ratings?productId=${encodeURIComponent(String(id))}`, { token });
+      setReviews(result.data || []);
+    } catch {
+      setReviews([]);
+    }
+  }
+
+  function needLogin() {
+    if (token) return false;
+    router.push("/login");
+    return true;
+  }
+
+  function listingMenu() {
+    if (!product) return;
+    showActions("This listing", [
+      { label: "Report listing", onPress: () => setReportTarget({ type: "product", id: product.id, label: product.name }) },
+      { label: "Block seller", destructive: true, onPress: blockSeller },
+    ]);
+  }
+
+  async function blockSeller() {
+    if (!product || needLogin() || !token) return;
+    const blocked = await confirmBlock(token, product.sellerName || "this seller", { productId: product.id }, "their listings or shop");
+    if (blocked) router.back();
+  }
+
+  function reviewMenu(review: ProductReview) {
+    showActions(review.reviewerName ? `Review by ${review.reviewerName}` : "This review", [
+      { label: "Report review", onPress: () => setReportTarget({ type: "review", id: review.id, label: review.comment || `${review.stars} star rating` }) },
+      {
+        label: "Block user",
+        destructive: true,
+        onPress: async () => {
+          if (needLogin() || !token) return;
+          if (await confirmBlock(token, review.reviewerName || "this user", { reviewId: review.id }, "their reviews")) loadReviews();
+        },
+      },
+    ]);
+  }
 
   function qty() {
     const parsed = Math.max(1, Math.round(Number(quantity) || 1));
@@ -140,8 +187,7 @@ export default function ProductScreen() {
       });
       setReviewSaved(true);
       setComment("");
-      const latest = await api<{ data: ProductReview[] }>(`/product-ratings?productId=${encodeURIComponent(String(id))}`);
-      setReviews(latest.data || []);
+      await loadReviews();
     } catch (err) {
       setReviewError(err instanceof Error ? err.message : "Could not save the review");
     } finally {
@@ -164,7 +210,12 @@ export default function ProductScreen() {
       {error && !product ? <Text style={styles.error}>{error}</Text> : null}
       {product ? (
         <ScrollView contentContainerStyle={styles.content}>
-          <Pressable onPress={() => router.back()}><Text style={styles.back}>Back to marketplace</Text></Pressable>
+          <View style={styles.topRow}>
+            <Pressable onPress={() => router.back()}><Text style={styles.back}>Back to marketplace</Text></Pressable>
+            <Pressable onPress={listingMenu} hitSlop={10} accessibilityRole="button" accessibilityLabel="Report or block">
+              <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={colors.muted} />
+            </Pressable>
+          </View>
           <View style={styles.hero}>
             {product.image ? <Image source={{ uri: product.images?.[0] || product.image }} style={styles.image} contentFit="cover" /> : null}
           </View>
@@ -263,6 +314,16 @@ export default function ProductScreen() {
               </Pressable>
             ) : null}
             {product.category ? <Text style={styles.cardCopy}>{product.category}</Text> : null}
+            <View style={styles.safetyRow}>
+              <Pressable style={styles.safetyLink} onPress={() => setReportTarget({ type: "product", id: product.id, label: product.name })}>
+                <Ionicons name="flag-outline" size={16} color={colors.muted} />
+                <Text style={styles.safetyLabel}>Report listing</Text>
+              </Pressable>
+              <Pressable style={styles.safetyLink} onPress={blockSeller}>
+                <Ionicons name="ban-outline" size={16} color={colors.muted} />
+                <Text style={styles.safetyLabel}>Block seller</Text>
+              </Pressable>
+            </View>
           </View>
 
           <View style={styles.card}>
@@ -288,7 +349,12 @@ export default function ProductScreen() {
             </View>
             {reviews.slice(0, 3).map((review) => (
               <View key={review.id} style={styles.review}>
-                <Stars value={review.stars} />
+                <View style={styles.reviewTop}>
+                  <Stars value={review.stars} />
+                  <Pressable onPress={() => reviewMenu(review)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Report or block reviewer">
+                    <Ionicons name="ellipsis-horizontal" size={20} color={colors.muted} />
+                  </Pressable>
+                </View>
                 {review.comment ? <Text style={styles.cardCopy}>{review.comment}</Text> : null}
                 <Text style={styles.hint}>{when(review.createdAt)}{review.reviewerName ? ` by ${review.reviewerName}` : ""}{review.verifiedPurchase ? " · Verified purchase" : ""}</Text>
               </View>
@@ -318,6 +384,7 @@ export default function ProductScreen() {
           ) : null}
         </ScrollView>
       ) : null}
+      <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} />
     </View>
   );
 }
@@ -325,7 +392,12 @@ export default function ProductScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   content: { padding: 16, paddingBottom: 40 },
-  back: { fontFamily: font.bold, color: colors.orange, marginBottom: 10 },
+  back: { fontFamily: font.bold, color: colors.orange },
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  reviewTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  safetyRow: { flexDirection: "row", gap: 18, marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  safetyLink: { flexDirection: "row", alignItems: "center", gap: 6 },
+  safetyLabel: { fontFamily: font.medium, color: colors.muted, fontSize: 14 },
   hero: { height: 320, borderRadius: 18, backgroundColor: colors.white, overflow: "hidden", borderWidth: 1, borderColor: "#f4e6dc" },
   image: { width: "100%", height: "100%" },
   name: { marginTop: 16, fontFamily: font.bold, fontSize: 24, color: colors.ink },

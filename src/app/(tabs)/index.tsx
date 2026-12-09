@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AppHeader } from "@/components/AppHeader";
 import { MoviesBanner } from "@/components/MoviesBanner";
 import { ProductTile } from "@/components/ProductTile";
 import { colors, font } from "@/constants/brand";
+import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
+import { onBlocksChanged } from "@/lib/moderation";
 import type { AdSlide, PageResult, Product } from "@/lib/types";
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 function one(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] || "" : value || "";
 }
 
 export default function ShopScreen() {
+  const { user, token } = useAuth();
+  const firstName = (user?.fullName || user?.username || "").trim().split(/\s+/)[0];
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
   const search = one(params.q).trim();
   const category = one(params.category).trim();
@@ -30,11 +41,11 @@ export default function ShopScreen() {
     const query = new URLSearchParams({ tier, page: String(nextPage), pageSize: "20" });
     if (search) query.set("q", search);
     if (category) query.set("category", category);
-    const catalog = await api<PageResult<Product>>(`/products?${query.toString()}`);
+    const catalog = await api<PageResult<Product>>(`/products?${query.toString()}`, { token });
     setProducts((current) => replace ? catalog.data || [] : [...current, ...(catalog.data || [])]);
     setPage(nextPage);
     setPageCount(catalog.meta?.pagination?.pageCount || 1);
-  }, [category, search, tier]);
+  }, [category, search, tier, token]);
 
   useEffect(() => {
     api<{ data: AdSlide[] }>("/marketplace-ads/active")
@@ -50,6 +61,11 @@ export default function ShopScreen() {
       .finally(() => setLoading(false));
   }, [load]);
 
+  // Blocking a seller elsewhere drops their listings from this page.
+  useEffect(() => onBlocksChanged(() => {
+    load(1, true).catch(() => undefined);
+  }), [load]);
+
   const hero = ads[0];
 
   return (
@@ -63,6 +79,22 @@ export default function ShopScreen() {
           load(1, true).finally(() => setRefreshing(false));
         }} />}
       >
+        {firstName && !search && !category ? (
+          <View style={styles.welcome}>
+            <View style={styles.welcomeText}>
+              <Text style={styles.welcomeHello} numberOfLines={1}>{greeting()}, {firstName}</Text>
+              <Text style={styles.welcomeSub}>What are you shopping for today?</Text>
+            </View>
+            <Pressable
+              style={styles.avatar}
+              onPress={() => router.navigate("/account")}
+              accessibilityRole="button"
+              accessibilityLabel="Open your account"
+            >
+              <Text style={styles.avatarLabel}>{firstName.charAt(0).toUpperCase()}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {hero && !search && !category ? (
           <View style={[styles.hero, { backgroundColor: hero.backgroundColor || "#1a120e" }]}>
             <Text style={styles.eyebrow}>{hero.eyebrow}</Text>
@@ -102,6 +134,12 @@ export default function ShopScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   content: { padding: 16, paddingBottom: 28 },
+  welcome: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 },
+  welcomeText: { flex: 1 },
+  welcomeHello: { fontFamily: font.bold, fontSize: 22, color: colors.ink },
+  welcomeSub: { marginTop: 2, fontFamily: font.regular, fontSize: 14, color: colors.muted },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
+  avatarLabel: { fontFamily: font.bold, fontSize: 18, color: colors.orange },
   hero: { borderRadius: 22, padding: 18, marginBottom: 16 },
   eyebrow: { color: "#f6c7a4", fontFamily: font.bold, fontSize: 12, letterSpacing: 1 },
   heroTitle: { marginTop: 6, color: colors.white, fontFamily: font.bold, fontSize: 24, lineHeight: 30 },

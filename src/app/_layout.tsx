@@ -67,6 +67,7 @@ export default function RootLayout() {
             <Stack.Screen name="terms/sellers" options={{ headerShown: false }} />
             <Stack.Screen name="privacy" options={{ headerShown: false }} />
             <Stack.Screen name="forgot-password" options={{ headerShown: false }} />
+            <Stack.Screen name="blocked" options={{ headerShown: false }} />
           </Stack>
           <WhatsAppFloat />
         </View>

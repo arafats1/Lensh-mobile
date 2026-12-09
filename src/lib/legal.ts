@@ -22,6 +22,7 @@ export const PRIVACY_POLICY = [
   "For an account we keep your name, email, password, contact number, and city when you provide them. Sellers also give a shop name. We keep the products a seller lists, including photos, prices, categories, and sizes.",
   "For an order we keep the buyer’s name, email, phone, and delivery address, the product, the chosen size, the quantity, and the amount. That record is shown to the buyer, the seller of that product, and Lensh admins.",
   "Reviews store the star rating, the written comment, and the name on the account. They are shown on the product page and to the seller of that product.",
+  "When you report a listing or review, send feedback, or block another user, we keep that report, message or block with your account so the Lensh team can review it. Admins can see them. The person you report or block is not told who you are.",
   "Donations store the donor’s name, email, phone if given, amount, and note. Admins can see those records. A donation is not shared with sellers.",
   "The cart is kept on your device until you check out or clear it. Sign-in uses a secure token stored on your device.",
   "We use this information to sign you in, show shops and listings, complete orders, display ratings, and operate the admin desk. We do not sell account details. A seller sees the delivery details of orders placed with that seller.",
